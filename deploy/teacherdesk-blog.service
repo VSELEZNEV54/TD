@@ -1,0 +1,13 @@
+[Unit]
+Description=Publish scheduled TeacherDesk articles from local files
+
+[Service]
+Type=oneshot
+User=teacherdesk
+EnvironmentFile=/etc/teacherdesk-blog.conf
+StateDirectory=teacherdesk-blog
+StateDirectoryMode=0750
+ExecStart=/usr/bin/python3 -B ${TEACHERDESK_BLOG_PUBLISHER} --site-root ${TEACHERDESK_PUBLIC_DIR} --state-dir /var/lib/teacherdesk-blog
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0022
