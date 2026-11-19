@@ -13,8 +13,8 @@
     python3 blog/zavod.py text SLUG            статья простым текстом для критика
     python3 blog/zavod.py titles               все статьи блога и темы плана, чтобы искать дубли
     python3 blog/zavod.py verdict SLUG         применить вердикт критика из blog/proverka/SLUG.json
-    python3 blog/zavod.py prompt SLUG cover|1|2  полный промпт картинки с общим стилем
-    python3 blog/zavod.py img SLUG cover|1|2 FILE  сжать и обрезать картинку в site/assets/img/blog/SLUG/
+    python3 blog/zavod.py prompt SLUG cover|N  полный промпт обложки или фотографии из текста
+    python3 blog/zavod.py img SLUG cover|N FILE  сохранить фотографию и уменьшенную копию
     python3 blog/zavod.py redate               переставить даты невышедших статей по графику
 
 Python 3 без внешних библиотек. Картинки обрабатывает sips (встроен в macOS).
@@ -36,6 +36,7 @@ sys.path.insert(0, str(ROOT / 'build'))
 sys.path.insert(0, str(HERE))
 import blog_md  # noqa: E402
 import xlsx  # noqa: E402
+from blocks import plain  # noqa: E402
 
 PLAN = HERE / 'plan.json'
 STATI = HERE / 'stati'
@@ -43,7 +44,7 @@ PROVERKA = HERE / 'proverka'
 IMG = ROOT / 'site' / 'assets' / 'img' / 'blog'
 REG = ROOT / 'build' / 'pages.json'
 LINKABLE = {'product', 'feature', 'tool', 'table', 'pricing', 'hub', 'article'}
-SIZES = {'cover': (1600, 900), '1': (1200, 800), '2': (1200, 800)}
+SIZES = {slot: (1600, 900) if slot == 'cover' else (1200, 800) for slot in blog_md.IMAGES}
 
 STOP_BRANDS = ['miro', 'zoom', 'зум', 'skype', 'скайп', 'discord', 'дискорд', 'google meet', 'телемост', 'microsoft teams',
                'chatgpt', 'чатgpt', 'чат gpt', 'yandexgpt', 'gigachat', 'гигачат', 'deepseek', 'claude', 'gemini',
@@ -130,7 +131,13 @@ def article_state(slug):
 
 
 def images_ready(slug):
-    return all((IMG / slug / f'{n}.jpg').exists() for n in blog_md.IMAGES)
+    _, head = article_state(slug)
+    if not head:
+        return False
+    try:
+        return blog_md.photos_ready(blog_md.images(head))
+    except ValueError:
+        return False
 
 
 def allowed_links(plan, date):
@@ -239,8 +246,10 @@ def cmd_new(plan, slug):
     head = [('id', slug), ('url', f'/blog/{slug}/'), ('status', 'draft'), ('date', date), ('links', links_for(plan, c)),
             ('rubric', c['rubric']), ('icon', c['icon']), ('query', c['pk']), ('anchors', '; '.join([c['pk']] + c.get('sk', [])[:2])),
             ('nav', ''), ('card', ''), ('title', ''), ('description', ''), ('h1', ''), ('lead', ''), ('toc', ''),
-            ('cover_prompt', ''), ('cover_alt', ''), ('img1_prompt', ''), ('img1_alt', ''), ('img1_caption', ''),
-            ('img2_prompt', ''), ('img2_alt', ''), ('img2_caption', ''), ('sources', '')]
+            ('body_photos', str(blog_md.MIN_BODY_PHOTOS)), ('cover_prompt', ''), ('cover_alt', '')]
+    for i in range(1, blog_md.MIN_BODY_PHOTOS + 1):
+        head.extend((f'img{i}_{field}', '') for field in ('prompt', 'alt', 'caption', 'after'))
+    head.append(('sources', ''))
     STATI.mkdir(exist_ok=True)
     f.write_text('---\n' + '\n'.join(f'{k}: {v}' for k, v in head) + '\n---\n\n', encoding='utf-8')
     print(f'Создан {f.relative_to(ROOT)}, выход {date}, ссылок можно: {links_for(plan, c)}')
@@ -273,18 +282,19 @@ FILL = {'вышла': 'done', 'готова': 'ready', 'ждет картино�
 OLD = {'published': 'опубликована', 'example': 'пример, не выпущена', 'hidden': 'скрыта'}
 
 
-def words_of(slug):
+def article_metrics(slug):
     try:
         _, c = blog_md.parse(STATI / f'{slug}.md')
-    except Exception:
-        return None
+    except (OSError, ValueError):
+        return None, None, None
     text = re.sub(r'<[^>]+>', ' ', ' '.join(s['html'] for s in c['sections']))
-    return len(re.findall(r'[А-Яа-яA-Za-z0-9-]+', text)) or None
+    words = len(re.findall(r'[А-Яа-яA-Za-z0-9-]+', text)) or None
+    photos = sum(img['exists'] for n, img in c['images'].items() if n != 'cover')
+    return words, reading_chars(c), photos
 
 
-def card_state(slug, date, today):
+def card_state(slug, st, date, today):
     """Статус темы: в плане, пишется, на доработке, ждет картинок, готова, вышла, отложена."""
-    st, head = article_state(slug)
     rounds = None
     vf = PROVERKA / f'{slug}.json'
     if vf.exists():
@@ -293,17 +303,16 @@ def card_state(slug, date, today):
         except ValueError:
             pass
     if st is None:
-        return 'в плане', None, rounds
+        return 'в плане', rounds
     if st == 'broken':
-        return 'ошибка в файле', None, rounds
-    words = words_of(slug)
+        return 'ошибка в файле', rounds
     if st == 'hold':
-        return 'отложена', words, rounds
+        return 'отложена', rounds
     if st == 'approved':
         if not images_ready(slug):
-            return 'ждет картинок', words, rounds
-        return ('вышла' if date <= today else 'готова'), words, rounds
-    return ('на доработке' if vf.exists() else 'пишется'), words, rounds
+            return 'ждет картинок', rounds
+        return ('вышла' if date <= today else 'готова'), rounds
+    return ('на доработке' if vf.exists() else 'пишется'), rounds
 
 
 def table_rows(plan):
@@ -314,13 +323,15 @@ def table_rows(plan):
     for i, c in enumerate(plan['cards'], 1):
         st, head = article_state(c['slug'])
         d = head.get('date') or dates[c['slug']]
-        state, words, rounds = card_state(c['slug'], d, today)
+        state, rounds = card_state(c['slug'], st, d, today)
+        words, chars, photos = article_metrics(c['slug']) if st and st != 'broken' else (None, None, None)
         links = []
         for l in c.get('links', []):
             links.append(f'/blog/{l}/' if l in dates else reg[l]['url'] if l in reg else l)
         cta = reg.get(c.get('cta'), {})
         out.append({'n': i, 'date': datetime.date.fromisoformat(d), 'state': state, 'card': c, 'words': words,
-                    'rounds': rounds, 'links': links, 'cta': f'{cta.get("nav", c.get("cta", ""))} {cta.get("url", "")}'.strip(),
+                    'rounds': rounds, 'chars': chars, 'photos': photos, 'links': links,
+                    'cta': f'{cta.get("nav", c.get("cta", ""))} {cta.get("url", "")}'.strip(),
                     'n_links': links_for(plan, c), 'h1': head.get('h1') or c['h1']})
     return out, today
 
@@ -394,7 +405,7 @@ def write_table(plan):
         plan_rows.append([r['n'], r['date'], DAYS[r['date'].weekday()], month(r['date']), (r['state'], fill), c['rubric'],
                           (r['h1'], 'wrap'), (c['pk'], 'wrap'), (c.get('freq'), 'num'), yn(c.get('suggest')),
                           (r['cta'], 'wrap'), 'нет' if not r['n_links'] else f'до {r["n_links"]}', 'да' if c.get('check') else '',
-                          (c.get('season') or '', 'wrap'), f'/blog/{c["slug"]}/', r['words'], r['rounds']])
+                          (c.get('season') or '', 'wrap'), f'/blog/{c["slug"]}/', r['words'], r['rounds'], r['chars'], r['photos']])
         outline = '\n'.join(f'{k}. {t}' for k, t in enumerate(c.get('outline', []), 1))
         content_rows.append([r['n'], r['date'], (r['state'], fill), (r['h1'], 'bold'), (c['pk'], 'wrap'),
                              ('\n'.join(c.get('sk', [])), 'wrap'), (c.get('angle', ''), 'wrap'), (outline, 'wrap'),
@@ -417,7 +428,8 @@ def write_table(plan):
         {'name': 'План', 'freeze': True, 'filter': True, 'rows': plan_rows,
          'columns': [('№', 5), ('Дата', 11), ('День', 5), ('Месяц', 13), ('Статус', 14), ('Рубрика', 19), ('Тема (H1)', 58),
                      ('Главный запрос', 30), ('Вордстат', 10), ('Подсказки Яндекса', 11), ('Мост в продукт', 30),
-                     ('Ссылки в тексте', 10), ('Проверка фактов', 10), ('Сезон', 34), ('Адрес', 34), ('Слов', 7), ('Кругов критика', 9)]},
+                     ('Ссылки в тексте', 10), ('Проверка фактов', 10), ('Сезон', 34), ('Адрес', 34), ('Слов', 7),
+                     ('Кругов критика', 9), ('Знаков с пробелами', 16), ('Фото в тексте', 14)]},
         {'name': 'Содержание', 'freeze': True, 'filter': True, 'rows': content_rows,
          'columns': [('№', 5), ('Дата', 11), ('Статус', 14), ('Тема (H1)', 40), ('Главный запрос', 26), ('Доп. запросы', 30),
                      ('О чем статья', 55), ('План разделов', 55), ('Ссылки на', 28), ('Заметка автору', 45)]},
@@ -500,6 +512,15 @@ def body_of(path):
     return head, body
 
 
+def reading_chars(content):
+    """Знаки с пробелами в лиде, заголовках разделов и их видимом тексте."""
+    parts = [content['lead']]
+    for section in content['sections']:
+        parts.extend((section['h2'], section['html']))
+    text = re.sub(r'</(?:td|th|li|p|h3|blockquote)>', ' ', ' '.join(parts))
+    return len(plain(re.sub(r'\[\[promo:[\w-]+\]\]', '', text)))
+
+
 def lint(slug, plan, quiet=False):
     f = STATI / f'{slug}.md'
     if not f.exists():
@@ -511,7 +532,11 @@ def lint(slug, plan, quiet=False):
     except ValueError as e:
         return [str(e)], []
     card = next((x for x in plan['cards'] if x['slug'] == slug), None)
-    for k in blog_md.REQUIRED + ('toc', 'cover_prompt', 'cover_alt', 'img1_prompt', 'img1_alt', 'img2_prompt', 'img2_alt'):
+    if 'body_photos' not in head:
+        E.append('для выпуска укажите body_photos и минимум три фотографии внутри текста')
+    photo_keys = ['cover' if n == 'cover' else 'img' + n for n in blog_md.image_slots(head)]
+    required_photo_fields = [f'{key}_{field}' for key in photo_keys for field in ('prompt', 'alt')]
+    for k in (*blog_md.REQUIRED, 'toc', *required_photo_fields):
         if not head.get(k):
             E.append(f'в шапке пусто: {k}')
     if head.get('id') != slug:
@@ -548,6 +573,10 @@ def lint(slug, plan, quiet=False):
         E.append('заголовки ## повторяются')
     if not secs or secs[-1]['id'] != 'korotko':
         E.append('последний раздел должен быть «## Коротко о главном {#korotko}»')
+    for key in photo_keys[1:]:
+        after = head.get(key + '_after')
+        if after and after not in ids[:-1]:
+            E.append(f'{key}_after: выберите раздел до итогов, неизвестное место «{after}»')
     if len(c['toc']) != 3:
         E.append('toc: нужно ровно 3 ярлыка')
     for sid, label in c['toc']:
@@ -557,12 +586,18 @@ def lint(slug, plan, quiet=False):
             E.append(f'toc: нет ярлыка у {sid}')
     text = re.sub(r'<[^>]+>', ' ', ' '.join(s['html'] for s in secs))
     words = len(re.findall(r'[А-Яа-яA-Za-z0-9-]+', text))
-    if not 900 <= words <= 2300:
+    chars = reading_chars(c)
+    if 'body_photos' in head:
+        if words < 900:
+            E.append(f'объем {words} слов, проверьте полноту статьи')
+        if chars < 12500:
+            W.append(f'объем {chars} знаков с пробелами, ориентир 12 500-14 500')
+    elif not 900 <= words <= 2300:
         E.append(f'объем {words} слов, нужно 1 200-1 800')
     elif not 1200 <= words <= 1800:
         W.append(f'объем {words} слов, норма 1 200-1 800')
-    raw = body + ' ' + ' '.join(head.get(k, '') for k in ('title', 'description', 'h1', 'lead', 'nav', 'card', 'cover_alt',
-                                                          'img1_alt', 'img2_alt', 'img1_caption', 'img2_caption'))
+    captions = [key + suffix for key in photo_keys for suffix in ('_alt', '_caption')]
+    raw = body + ' ' + ' '.join(head.get(k, '') for k in ('title', 'description', 'h1', 'lead', 'nav', 'card', *captions))
     for ch, name in (('ё', 'буква ё'), ('Ё', 'буква Ё'), ('—', 'длинное тире'), ('–', 'среднее тире'), ('!', 'восклицательный знак'),
                      ('₽', 'знак рубля, пишем руб.'), ('"', 'прямые кавычки, нужны «елочки»'), ('<', 'HTML в тексте')):
         if ch in raw:
@@ -580,7 +615,7 @@ def lint(slug, plan, quiet=False):
     if 'импорт' in low:
         W.append('импорт из Excel клиент не подтвердил: пишите осторожно или уберите')
     for cl in CLICHES:
-        if cl in low:
+        if re.search(r'(?<!\w)' + re.escape(cl), low):
             W.append(f'штамп: «{cl.strip()}»')
     if re.search(r'[^.?!:»\n]\s+Вы\b', body):
         W.append('«Вы» с большой буквы посреди предложения')
@@ -617,7 +652,8 @@ def lint(slug, plan, quiet=False):
         for pid in promos:
             if pid not in reg or reg[pid]['url'] not in ok:
                 E.append(f'[[promo:{pid}]]: страница не опубликована или неизвестна')
-    for k in ('cover_prompt', 'img1_prompt', 'img2_prompt'):
+    for key in photo_keys:
+        k = key + '_prompt'
         n = len(head.get(k, '').split())
         if head.get(k) and not 15 <= n <= 80:
             W.append(f'{k}: {n} слов, норма 25-60')
@@ -626,7 +662,7 @@ def lint(slug, plan, quiet=False):
     if card and head.get('date') and head['date'] != schedule(plan).get(slug):
         W.append(f'дата в шапке {head["date"]} не совпадает с планом {schedule(plan)[slug]} (python3 blog/zavod.py redate)')
     if not quiet:
-        print(f'{slug}: {words} слов, разделов {len(secs)}, ссылок {n_links} из {limit}')
+        print(f'{slug}: {words} слов, {chars} знаков с пробелами, разделов {len(secs)}, ссылок {n_links} из {limit}')
         for e in E:
             print('  ОШИБКА  ' + e)
         for w in W:
@@ -678,10 +714,20 @@ def cmd_verdict(plan, slug):
 
 
 # ---------- картинки ----------
+def image_size(n):
+    if n == 'cover':
+        return SIZES['cover']
+    if not re.fullmatch(r'[1-9][0-9]*', n):
+        sys.exit('Укажите cover или порядковый номер фотографии в тексте')
+    return SIZES['1']
+
+
 def cmd_prompt(plan, slug, n):
     head, _ = body_of(STATI / f'{slug}.md')
+    if n not in blog_md.image_slots(head):
+        sys.exit(f'{slug}: фотография {n} не указана в шапке статьи')
     key = 'cover_prompt' if n == 'cover' else f'img{n}_prompt'
-    w, h = SIZES[n]
+    w, h = image_size(n)
     print(f'{head[key].rstrip(". ")}. {plan["image_style"]}')
     print(f'\nРазмер для генерации: {w}x{h}')
 
@@ -718,11 +764,13 @@ def fit(src, dst, w, h, q=72):
 
 
 def cmd_img(slug, n, src):
-    if n not in SIZES:
-        sys.exit('Картинка: cover, 1 или 2')
+    size = image_size(n)
+    _, head = article_state(slug)
+    if head and n not in blog_md.image_slots(head):
+        sys.exit(f'{slug}: фотография {n} не указана в шапке статьи')
     out = IMG / slug
     out.mkdir(parents=True, exist_ok=True)
-    w, h = fit(src, out / f'{n}.jpg', *SIZES[n])
+    w, h = fit(src, out / f'{n}.jpg', *size)
     fit(out / f'{n}.jpg', out / f'{n}-s.jpg', 800, round(800 * h / w), 70)
     # реальный размер в шапку статьи: шаблон ставит его в width и height, чтобы страница не прыгала
     f = STATI / f'{slug}.md'

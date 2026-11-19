@@ -6,7 +6,7 @@
 **жирный**, [текст](/адрес/), [[promo:id]] на отдельной строке.
 
 Статус в шапке: draft (черновик), approved (одобрена), hold (отложена). На сайт статья
-выходит сама, когда она одобрена, дата выхода наступила и лежат три картинки. Остальные
+выходит сама, когда она одобрена, дата выхода наступила и готовы обложка и все указанные в шапке фотографии. Остальные
 собираются для просмотра у студии с noindex, как страницы-примеры.
 """
 import datetime
@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STATI = ROOT / 'blog' / 'stati'
 IMG = ROOT / 'site' / 'assets' / 'img' / 'blog'
 MSK = datetime.timezone(datetime.timedelta(hours=3))
-IMAGES = ('cover', '1', '2')
+MIN_BODY_PHOTOS = 3
+IMAGES = ('cover', *(str(i) for i in range(1, MIN_BODY_PHOTOS + 1)))
 REQUIRED = ('id', 'status', 'date', 'links', 'rubric', 'icon', 'nav', 'card', 'query', 'title', 'description', 'h1', 'lead')
 MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 
@@ -139,17 +140,35 @@ def parse(path):
     return head, c
 
 
+def image_slots(head):
+    """В шапках первого формата было ровно два фото внутри статьи."""
+    if 'body_photos' not in head:
+        if any(k.startswith('img3_') for k in head):
+            raise ValueError('укажите body_photos для фотографий внутри статьи')
+        return ('cover', '1', '2')
+    raw = head['body_photos']
+    if not re.fullmatch(r'[1-9][0-9]*', raw) or int(raw) < MIN_BODY_PHOTOS:
+        raise ValueError(f'body_photos: укажите целое число от {MIN_BODY_PHOTOS}')
+    return ('cover', *(str(i) for i in range(1, int(raw) + 1)))
+
+
 def images(head):
-    """Картинки статьи: site/assets/img/blog/<id>/<cover|1|2>.jpg и уменьшенная копия -s.jpg."""
+    """Обложка и пронумерованные фотографии из редакционной шапки."""
     pid = head.get('id', '')
     out = {}
-    for n in IMAGES:
+    for n in image_slots(head):
         f = IMG / pid / f'{n}.jpg'
+        small = f.with_name(f'{n}-s.jpg')
         key = 'cover' if n == 'cover' else 'img' + n
-        out[n] = {'src': f'/assets/img/blog/{pid}/{n}.jpg', 'small': f'/assets/img/blog/{pid}/{n}-s.jpg',
-                  'exists': f.exists(), 'alt': head.get(key + '_alt', ''), 'caption': head.get(key + '_caption', ''),
+        out[n] = {'src': f'/assets/img/blog/{pid}/{n}.jpg', 'small': f'/assets/img/blog/{pid}/{small.name}' if small.is_file() else None,
+                  'exists': f.is_file(), 'alt': head.get(key + '_alt', ''), 'caption': head.get(key + '_caption', ''),
+                  'after': head.get(key + '_after', ''),
                   'size': head.get(key + '_size', '1600x900' if n == 'cover' else '1200x800')}
     return out
+
+
+def photos_ready(photos):
+    return len(photos) - 1 >= MIN_BODY_PHOTOS and all(img['exists'] for img in photos.values())
 
 
 def human(d):
@@ -178,7 +197,7 @@ def registry(argv=()):
             problems.append(f'{f.name}: имя файла не совпадает с id {pid}')
             continue
         date = datetime.date.fromisoformat(head['date'])
-        imgs_ok = all(v['exists'] for v in c['images'].values())
+        imgs_ok = photos_ready(c['images'])
         st = head['status']
         if st == 'approved' and date <= day and imgs_ok:
             status, note = 'published', ''

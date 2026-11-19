@@ -27,8 +27,9 @@ def photo(img, variant='inline', eager=False):
     w, h = (int(x) for x in img['size'].split('x'))
     load = 'fetchpriority="high"' if eager else 'loading="lazy" decoding="async"'
     cap = f'<figcaption>{typo(img["caption"])}</figcaption>' if img.get('caption') else ''
+    srcset = f' srcset="{img["small"]} 800w, {img["src"]} {w}w"' if img.get('small') and w > 800 else ''
     return (f'<figure class="article-media article-media--{variant} article-media--photo">'
-            f'<img src="{img["src"]}" srcset="{img["small"]} 800w, {img["src"]} {w}w" '
+            f'<img src="{img["src"]}"{srcset} '
             f'sizes="(max-width: 760px) 100vw, 900px" width="{w}" height="{h}" alt="{escape(img["alt"], quote=True)}" {load}>'
             f'{cap}</figure>')
 
@@ -100,18 +101,29 @@ def render(p, c, x):
     if any(sid not in targets for sid, _ in entries):
         raise ValueError('Краткая навигация ведет к неизвестному разделу статьи')
     toc = ''.join(f'<li><a href="#{escape(sid, quote=True)}">{typo(escape(label))}</a></li>' for sid, label in entries)
-    # Обложка как у карточки статьи и два кадра продукта по теме в тексте, после первой и второй трети.
     shots = c.get('media') or RUBRIC_DEMOS.get(p.get('rubric'), ['desk', 'week'])
     imgs = c.get('images') or {}
-    has_photos = bool(imgs) and all(v['exists'] for v in imgs.values())
-    if has_photos:
-        # статья завода: фото 1, кадр продукта, фото 2, кадр продукта, ровно по тексту и не после итога
-        seq = [photo(imgs['1']), demo_media(shots[0]), photo(imgs['2']), demo_media(shots[1 % len(shots)])]
+    inline_photos = [img for n, img in imgs.items() if n != 'cover' and img['exists']]
+    if inline_photos:
+        seq = []
+        for i, img in enumerate(inline_photos):
+            seq.append((photo(img), img.get('after'), False))
+            if i < 2:
+                seq.append((demo_media(shots[i % len(shots)]), None, True))
         last = max(0, len(secs) - 2)
-        slots = sorted({min(last, max(0, round((k + 1) * len(secs) / 5) - 1)) for k in range(4)})
+        slots = sorted({min(last, max(0, round((k + 1) * len(secs) / (len(seq) + 1)) - 1))
+                        for k in range(len(seq))})
+        sections_by_id = {s['id']: i for i, s in enumerate(secs[:-1]) if s.get('id')}
+        positions = [sections_by_id.get(after, slots[min(k, len(slots) - 1)])
+                     for k, (_, after, _) in enumerate(seq)]
+        # Вначале сохраняем места фотографий. Кадры интерфейса занимают свободные разделы.
+        unoccupied = set(range(last + 1)) - {pos for pos, (_, _, demo) in zip(positions, seq) if not demo}
         place = {}
-        for k, item in enumerate(seq):
-            place.setdefault(slots[min(k, len(slots) - 1)], []).append(item)
+        for pos, (item, _, demo) in zip(positions, seq):
+            if demo and len(inline_photos) >= 3 and unoccupied:
+                pos = min(unoccupied, key=lambda slot: (abs(slot - pos), slot))
+                unoccupied.remove(pos)
+            place.setdefault(pos, []).append(item)
     else:
         positions = [max(0, len(secs) // 3 - 1), max(1, 2 * len(secs) // 3 - 1)]
         place = {}
@@ -133,7 +145,7 @@ def render(p, c, x):
     if p['status'] == 'example':
         msg = p.get('_note') or 'Это пример страницы: текст демонстрационный, настоящая статья появится позже.'
         note = f'<p class="exnote">{ic("note")}<span>{typo(msg)}</span></p>'
-    cover = photo(imgs['cover'], 'cover', eager=True) if has_photos else media(p, 'cover')
+    cover = photo(imgs['cover'], 'cover', eager=True) if imgs.get('cover', {}).get('exists') else media(p, 'cover')
     head = f'''<div class="rprog" data-rprog aria-hidden="true"><i></i></div>
 <article class="art article-page">
   <header class="art__head"><div class="wrap art__hw">
