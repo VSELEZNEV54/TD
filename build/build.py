@@ -44,7 +44,8 @@ ASSETS = ['assets/css/main.css', 'assets/css/home.css', 'assets/css/pages.css',
           'assets/css/feature-scene-board.css', 'assets/css/feature-scene-people.css',
           'assets/css/feature-scene-work.css',
           'assets/css/tables.css', 'assets/css/contacts.css', 'assets/css/tools-hub.css',
-          'assets/css/article.css', 'assets/css/pricing.css', 'assets/js/pricing.js']
+          'assets/css/article.css', 'assets/css/pricing.css', 'assets/js/pricing.js',
+          'assets/js/tools.js']
 MONTHS = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 errors, warns = [], []
 
@@ -298,7 +299,7 @@ def check(p, html, ctx):
 
 
 def preview_index(ctx, built):
-    groups = [('features', 'Возможности'), ('product', 'Решения'), ('tools', 'Инструменты'), ('blog', 'Блог'),
+    groups = [('features', 'Возможности'), ('product', 'Решения'), ('dlya', 'По предметам'), ('tools', 'Инструменты'), ('blog', 'Блог'),
               ('kb', 'База знаний'), ('trust', 'О сервисе и отзывы'), ('legal', 'Документы'), ('service', 'Служебные')]
     out = []
     for key, name in groups:
@@ -369,6 +370,7 @@ def main():
         js = ['assets/js/main.js', 'assets/js/home.js', 'assets/js/pages.js']
         if p['type'] == 'tool':
             css.append('assets/css/tools.css')
+            js.append('assets/js/tools.js')
         elif p['type'] == 'table':
             css.append('assets/css/tables.css')
         elif p['type'] == 'contacts':

@@ -17,6 +17,54 @@ TOOL_PREVIEW = {
     'generator-zadaniy': '<span class="mini-tasks"><span class="mt__h">Present Perfect · B1</span><span class="mt__r"><i>1</i>She ___ (live) here since 2020.</span><span class="mt__r"><i>2</i>I ___ (not / see) him today.</span><span class="mt__r"><i>3</i>___ you ever ___ (be) to Kazan?</span></span>',
 }
 
+
+# Превью инструментов второй волны: те же мини-кадры, что у первых инструментов.
+def _mcalc(rows, out):
+    r = ''.join(f'<span class="mc__row"><small>{a}</small><b>{b}</b></span>' for a, b in rows)
+    return f'<span class="mini-calc">{r}<span class="mc__out"><small>{out[0]}</small><b>{out[1]}</b></span></span>'
+
+
+def _mdoc(fields, file, icon='doc'):
+    f = ''.join(f'<span class="md__field"><small>{a}</small><b>{b}</b></span>' for a, b in fields)
+    return f'<span class="mini-doc">{f}<span class="md__file"><svg class="ic"><use href="#i-{icon}"/></svg>{file}</span></span>'
+
+
+def _mtasks(head, rows):
+    r = ''.join(f'<span class="mt__r"><i>{i}</i>{x}</span>' for i, x in enumerate(rows, 1))
+    return f'<span class="mini-tasks"><span class="mt__h">{head}</span>{r}</span>'
+
+
+def _msheet(head, rows):
+    h = ''.join(f'<i>{x}</i>' for x in head)
+    r = ''.join('<span class="ms__r">' + ''.join(f'<i>{x}</i>' for x in row) + '</span>' for row in rows)
+    return f'<span class="mini-sheet"><span class="ms__r ms__r--h">{h}</span>{r}</span>'
+
+
+TOOL_PREVIEW.update({
+    'abonement': _mdoc([('Ученик', 'Марина Кузнецова'), ('Абонемент', '8&nbsp;уроков, 14&nbsp;400&nbsp;руб.')], 'abonement.pdf'),
+    'sertifikat': _mdoc([('Подарочный сертификат', 'Пробный урок, 60&nbsp;мин'), ('Действует до', '31&nbsp;декабря')], 'sertifikat.pdf'),
+    'schet-na-oplatu': _mcalc([('Уроков в&nbsp;сентябре', '8'), ('Ставка', '1&nbsp;800&nbsp;руб.')], ('Итого к&nbsp;оплате', '14&nbsp;400&nbsp;руб.')),
+    'pravila-zanyatiy': _mtasks('Правила занятий', ['Перенос не&nbsp;позже чем за&nbsp;24&nbsp;часа', 'Оплата до&nbsp;урока', 'Ждем опоздавшего 15&nbsp;минут']),
+    'nalog-samozanyatogo': _mcalc([('Доход за&nbsp;месяц', '72&nbsp;000&nbsp;руб.'), ('Ставка с&nbsp;вычетом', '3%')], ('Налог', '2&nbsp;160&nbsp;руб.')),
+    'obratnaya-svyaz': _mtasks('Сентябрь · Марина К.', ['Прошли: квадратные уравнения', 'Получается: дискриминант', 'Дальше: теорема Виета']),
+    'doska': _mtasks('Доска · клетка', ['x² - 5x + 6 = 0', 'D = 25 - 24 = 1', 'x₁ = 2, x₂ = 3']),
+    'tajmer': _mcalc([('Режим', 'Таймер'), ('Звук в&nbsp;конце', 'Включен')], ('Осталось', '04:59')),
+    'koleso-fortuny': _mtasks('Кто отвечает?', ['Марина', 'Артем', 'Соня']),
+    'razdelit-na-komandy': _mtasks('2 команды по&nbsp;3', ['Марина, Илья, Вера', 'Артем, Соня, Олег']),
+    'sluchajnoe-chislo': _mcalc([('От', '1'), ('До', '30')], ('Выпало', '17')),
+    'chasovye-poyasa': _msheet(['Город', 'Время', 'Разница'], [['Москва', '15:00', '0'], ['Новосибирск', '19:00', '+4'], ['Калининград', '14:00', '-1']]),
+    'krossvord': _mtasks('Кроссворд · 12&nbsp;слов', ['Столица Франции (5)', 'Самая длинная река (3)', 'Спутник Земли (4)']),
+    'filvord': _mtasks('Филворд 10 × 10', ['Найдите: яблоко', 'Найдите: груша', 'Найдите: слива']),
+    'anagrammy': _mtasks('Анаграммы', ['ЛОТС → стол', 'АГНИК → книга', 'ДОРОГ → город']),
+    'bingo': _msheet(['B', 'I', 'N'], [['apple', 'run', 'blue'], ['cat', 'free', 'big'], ['red', 'swim', 'dog']]),
+    'kartochki-slov': _mdoc([('Слово', 'apple'), ('Перевод', 'яблоко')], '12 карточек', 'cards'),
+    'primery-po-matematike': _mtasks('Примеры в&nbsp;пределах 20', ['9 + 7 = __', '15 − 8 = __', '6 + __ = 13']),
+    'tablica-umnozheniya': _mcalc([('Числа', 'на&nbsp;6, 7, 8'), ('Примеров', '20')], ('Результат', '19 из&nbsp;20')),
+    'tablicy-shulte': _mcalc([('Таблица', '5 × 5'), ('Найдите', '14')], ('Время', '24,6&nbsp;с')),
+    'srednij-ball': _mcalc([('Оценки', '5 4 4 3 5'), ('Средний балл', '4,20')], ('Выходит', '4')),
+    'do-ekzamena': _mcalc([('До&nbsp;ЕГЭ', '180&nbsp;дней'), ('Уроков в&nbsp;неделю', '2')], ('Осталось уроков', 'около 49')),
+})
+
 PREVIEW = {
     'crm': '<span class="mini-ad"><span class="ma__h"><span class="av">МК</span><b>Марина Кузнецова</b></span><span class="ma__t">Алгебра, 9&nbsp;класс. Следующий урок в&nbsp;среду в&nbsp;15:30</span><span class="ma__tags"><i>оплачено</i><i>8 уроков</i><i>ДЗ сдано</i></span></span>',
     'programma': '<span class="mini-wk"><span class="mw__h"><i></i><i>пн</i><i>вт</i><i>ср</i><i>чт</i></span><span class="mw__r"><i>12:00</i><b></b><b class="is-c">Физ</b><b></b><b class="is-c">Физ</b></span><span class="mw__r"><i>15:30</i><b class="is-a">Алг</b><b></b><b class="is-a">Алг</b><b></b></span><span class="mw__r"><i>18:00</i><b></b><b class="is-b">Англ</b><b class="is-b">Англ</b><b></b></span></span>',

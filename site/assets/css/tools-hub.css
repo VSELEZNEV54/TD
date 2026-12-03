@@ -4,3 +4,4 @@
 @media(max-width:720px){
   .tools-catalog{grid-template-columns:minmax(0,1fr)}
 }
+.tools-catalog li.is-hidden{display:none}

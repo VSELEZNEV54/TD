@@ -338,7 +338,7 @@
   /* ---------- блог: фильтр по рубрикам ---------- */
   var chips = $('[data-rchips]');
   if (chips) {
-    var cards = $$('.posts3--hub > li');
+    var cards = $$('.posts3--hub > li, .tools-catalog > li');
     chips.addEventListener('click', function (e) {
       var b = e.target.closest('[data-rubric]');
       if (!b) return;

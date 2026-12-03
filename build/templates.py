@@ -105,6 +105,7 @@ LANDINGS = ['crm', 'programma', 'prilozhenie', 'besplatnaya', 'onlayn']
 FEATURES = ['raspisanie', 'uchet-oplat', 'uchet-uchenikov', 'kabinet-uchenika', 'domashnie-zadaniya', 'onlayn-doska',
             'ii-assistent', 'zhurnal-zanyatiy']
 TOOLS = ['kalkulyator', 'anketa', 'dogovor']
+# Инструменты второй волны: в конце страницы сначала соседи по рубрике, затем остальные (tools_hub.RUBRICS)
 TAGS = {
     'home': LANDINGS + ['onlayn-doska', 'raspisanie', 'uchet-oplat', 'ii-assistent', 'tablica-ucheta', 'pricing'],
     'landing': LANDINGS + ['onlayn-doska', 'raspisanie', 'uchet-oplat', 'ii-assistent', 'zhurnal-zanyatiy', 'tablica-ucheta', 'pricing'],
@@ -287,13 +288,22 @@ def tool(p, c, x):
     if c.get('ld') == 'app':
         ld.append({"@type": "SoftwareApplication", "name": plain(p['h1']), "url": BASE + p['url'], "applicationCategory": "EducationalApplication",
                    "operatingSystem": "Web", "inLanguage": "ru-RU", "description": p['description'],
-                   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "RUB"}})
+                   "offers": [{"@type": "Offer", "price": "0", "priceCurrency": "RUB"}]})
     return '\n'.join(out), ld
 
 
 def other_tools(p, x):
-    """Общий конец страниц раздела «Инструменты»: другие бесплатные инструменты сайта."""
-    rel = [i for i in TOOLS if i != p['id'] and x.visible(i)]
+    """Общий конец страниц раздела «Инструменты»: другие бесплатные инструменты сайта.
+    У новых инструментов сначала соседи по рубрике, потом самые сильные страницы раздела, всего до шести."""
+    rub = p.get('rubric')
+    same = [q['id'] for q in x.pages if q.get('section') == 'tools' and q['type'] == 'tool' and rub and q.get('rubric') == rub]
+    pool = same + TOOLS + ['krossvord', 'doska', 'nalog-samozanyatogo', 'tajmer']
+    rel, seen = [], set()
+    for i in pool:
+        if i != p['id'] and i not in seen and x.visible(i):
+            seen.add(i)
+            rel.append(i)
+    rel = rel[:6] if rub else [i for i in TOOLS if i != p['id'] and x.visible(i)]
     if not rel:
         return ''
     return section(sec_head('Инструменты', 'Другие бесплатные <em class="em">инструменты</em>', '', 'h-rel', 'q', ('Все инструменты', '/instrumenty/')) +
@@ -362,6 +372,12 @@ def hub(p, c, x):
                            post_cards(ids, x, 'posts3 posts3--hub'), label='h-list'))
     elif sec == 'kb':
         out.append(section('<h2 class="vh" id="h-list">Все инструкции</h2>' + kb_cards(ids, x), label='h-list'))
+    elif sec == 'dlya':
+        out.append(section('<h2 class="vh" id="h-list">Все предметы</h2>' + previews.cards(x.reg, ids, x.visible, 'ftools ftools--hub'), label='h-list'))
+        if c.get('also'):
+            al = c['also']
+            out.append(section(sec_head(al['kicker'], al['h2'], al.get('lead', ''), 'h-also', 'sq') +
+                               previews.cards(x.reg, al['ids'], x.visible, 'ftools ftools--hub'), 'sec--tint', 'h-also'))
     if c.get('text'):
         out.append(text_block(dict(c['text'], cls='sec--tint')))
     cc = c.get('cta', {})
