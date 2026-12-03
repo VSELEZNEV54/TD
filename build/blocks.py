@@ -24,6 +24,7 @@ SECTIONS = {
     'tools': ('Инструменты', '/instrumenty/'),
     'blog': ('Блог', '/blog/'),
     'kb': ('База знаний', '/baza-znanij/'),
+    'dlya': ('По предметам', '/dlya/'),
 }
 
 # ---------- типографика ----------
@@ -79,6 +80,10 @@ def slug(s):
 SOLUTIONS = ['crm', 'programma', 'prilozhenie', 'besplatnaya', 'onlayn', 'tablica-ucheta', 'shablon-raspisaniya']
 
 
+# Решения по предметам и специальностям: второй столбец меню «Решения» и колонка подвала
+SUBJECTS = ['dlya-anglijskij', 'dlya-matematika', 'dlya-ege-oge', 'dlya-nachalnaya-shkola', 'dlya-russkij-yazyk',
+            'dlya-fizika', 'dlya-informatika', 'dlya-muzyka', 'dlya-logoped']
+
 FEATURES = ['raspisanie', 'uchet-oplat', 'uchet-uchenikov', 'kabinet-uchenika', 'domashnie-zadaniya', 'onlayn-doska', 'ii-assistent', 'zhurnal-zanyatiy']
 
 
@@ -100,9 +105,14 @@ def header(page, reg, visible):
                 f'<span class="mm__tx"><b>{typo(p["nav"])}</b><small>{typo(p.get("card", ""))}</small></span></a>')
 
     sol = [reg[i] for i in SOLUTIONS if visible(i)]
+    subj = [reg[i] for i in SUBJECTS if visible(i)]
     feats = [reg[i] for i in FEATURES if visible(i)]
+    subj_all = f'<a class="mm__chip mm__chip--all" href="/dlya/"{cur_attr("/dlya/")}>Все предметы</a>' if visible('dlya') else ''
+    subj_row = (f'<div class="mm__subj"><p class="mm__sk">По предмету</p><div class="mm__chips">'
+                + ''.join(f'<a class="mm__chip" href="{p["url"]}"{cur_attr(p["url"])}>{typo(p["nav"])}</a>' for p in subj)
+                + subj_all + '</div></div>') if subj else ''
     sol_panel = f'''<div class="mm mm--sol" id="dd-sol">
-          <div class="mm__grid">{"".join(item(p, n) for n, p in enumerate(sol))}</div>
+          <div class="mm__col"><div class="mm__grid">{"".join(item(p, n) for n, p in enumerate(sol))}</div>{subj_row}</div>
           <a class="mm__promo" href="{REG}"><span class="mm__pk">14 дней бесплатно</span><b>Полный доступ ко всем функциям без карты</b><span class="mm__pgo">Начать</span></a>
         </div>'''
     all_f = f'<a class="btn btn--ghost btn--sm mm__all" href="/features/"><span>Все возможности</span></a>' if visible('features') else ''
@@ -110,7 +120,7 @@ def header(page, reg, visible):
           <div class="mm__grid mm__grid--3">{"".join(item(p, n) for n, p in enumerate(feats))}</div>
           {all_f}
         </div>'''
-    on_sol = ' is-cur' if page.get('id') in SOLUTIONS else ''
+    on_sol = ' is-cur' if page.get('id') in SOLUTIONS or sec == 'dlya' else ''
     on_feat = ' is-cur' if sec == 'features' else ''
     def link(pid, section=None):
         if not visible(pid):
@@ -123,6 +133,11 @@ def header(page, reg, visible):
         sheet.append(f'<a href="{reg["instrumenty"]["url"]}"{cur_attr(reg["instrumenty"]["url"])}>{reg["instrumenty"]["nav"]}</a>')
     sheet.append('<p class="hdr__sh">Решения</p>')
     sheet += [f'<a href="{p["url"]}"{cur_attr(p["url"])}>{p["nav"]}</a>' for p in sol]
+    if subj:
+        sheet.append('<p class="hdr__sh">По предметам</p>')
+        sheet += [f'<a href="{p["url"]}"{cur_attr(p["url"])}>{p["nav"]}</a>' for p in subj]
+        if visible('dlya'):
+            sheet.append(f'<a href="/dlya/"{cur_attr("/dlya/")}>Все предметы</a>')
     for pid in ('pricing', 'blog'):
         if visible(pid):
             p = reg[pid]
@@ -163,8 +178,10 @@ def header(page, reg, visible):
 # Порядок разделов повторяет основное меню.
 FOOTER_COLS = [
     ('Возможности', ['raspisanie', 'uchet-oplat', 'uchet-uchenikov', 'kabinet-uchenika', 'domashnie-zadaniya', 'onlayn-doska', 'ii-assistent', 'zhurnal-zanyatiy']),
-    ('Инструменты', ['kalkulyator', 'anketa', 'tablica-ucheta', 'shablon-raspisaniya', 'dogovor', ('instrumenty', 'Все инструменты')]),
+    ('Инструменты', ['kalkulyator', 'nalog-samozanyatogo', 'anketa', 'krossvord', 'doska', 'tajmer', 'tablicy-shulte',
+                     'tablica-ucheta', 'shablon-raspisaniya', 'dogovor', ('instrumenty', 'Все инструменты')]),
     ('Решения', SOLUTIONS + ['pricing', 'otzyvy']),
+    ('По предметам', SUBJECTS + [('dlya', 'Все предметы')]),
     ('База знаний', ['pervye-shagi', 'import-iz-excel', 'ustanovka-na-telefon', 'napominaniya-ob-oplate', ('baza-znanij', 'Все инструкции')]),
     ('Полезное', ['blog', 'gde-iskat-uchenikov', 'samozanyatost', 'luchshie-crm', 'about', 'kontakty']),
 ]
