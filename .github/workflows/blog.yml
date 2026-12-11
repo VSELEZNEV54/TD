@@ -1,0 +1,41 @@
+name: Блог - серверный пакет
+
+on:
+  push:
+    branches: [codex/blog-autopost]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Проверить статьи и серверную публикацию
+        run: |
+          python3 -B blog/zavod.py lint --all
+          python3 -B -m unittest discover -s tests -p 'test_blog*.py' -v
+          systemd-analyze verify deploy/teacherdesk-blog.service deploy/teacherdesk-blog.timer
+          systemd-analyze calendar '*-*-* 10:00:00 Europe/Moscow'
+      - name: Собрать материалы для экспорта
+        run: |
+          mkdir -p "$RUNNER_TEMP/teacherdesk-blog"
+          git archive HEAD -- build blog site/index.html site/assets \
+            deploy/blog_release.py deploy/blog_publish.py deploy/install-blog-timer.sh \
+            deploy/teacherdesk-blog.service deploy/teacherdesk-blog.timer |
+            tar -xf - -C "$RUNNER_TEMP/teacherdesk-blog"
+          cp docs/avtoposting-bloga.md "$RUNNER_TEMP/teacherdesk-blog/README.md"
+          python3 -B "$RUNNER_TEMP/teacherdesk-blog/deploy/blog_release.py" "$RUNNER_TEMP/test-release"
+      - name: Сохранить архив для сервера клиента
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: teacherdesk-blog-server
+          path: ${{ runner.temp }}/teacherdesk-blog
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,11 @@
+[Unit]
+Description=Publish due TeacherDesk articles at 10:00 Moscow time
+
+[Timer]
+OnCalendar=*-*-* 10:00:00 Europe/Moscow
+Persistent=true
+AccuracySec=1s
+Unit=teacherdesk-blog.service
+
+[Install]
+WantedBy=timers.target
